@@ -27,11 +27,21 @@ public interface WeightMapper {
 			@Param("startDt") LocalDate startDt,
 			@Param("endDt") LocalDate endDt
 	);
+	List<Weight> getYearWeightLineChart(
+			@Param("userId") Integer userId,
+			@Param("startDt") LocalDate startDt,
+			@Param("endDt") LocalDate endDt
+			);
 	List<IdealWeight> getIdealWeightLineChart(
 			@Param("userId") Integer userId,
 			@Param("startDt") LocalDate startDt,
 			@Param("endDt") LocalDate endDt
 	);
+	List<IdealWeight> getYearIdealWeightLineChart(
+			@Param("userId") Integer userId,
+			@Param("startDt") LocalDate startDt,
+			@Param("endDt") LocalDate endDt
+			);
 	List<Weight> getWeightCalendarMonth(
 			@Param("userId") Integer userId,
 			@Param("startDt") LocalDate startDt,

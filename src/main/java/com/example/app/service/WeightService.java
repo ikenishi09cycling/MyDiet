@@ -12,8 +12,8 @@ public interface WeightService {
 	Weight getLatelyWeight(Integer userId);
 	WeightGoal getLatelyWeightGoal(Integer userId);
 	Integer getWeightGoalProgress(Integer userId);
-	List<Weight> getWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt);
-	List<IdealWeight> getIdealWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt);
+	List<Weight> getWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt, String view);
+	List<IdealWeight> getIdealWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt, String view);
 	List<Weight> getWeightCalendar(String viewType, Integer userId, LocalDate startDt, LocalDate endDt);
 	Weight getWeightByDate(Integer userId, LocalDate weightDt);
 	void saveWeightByDate(Weight weight);

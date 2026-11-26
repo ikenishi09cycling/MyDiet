@@ -17,7 +17,6 @@ import com.example.app.mapper.WeightMapper;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -63,8 +62,8 @@ public class AdviceServiceImpl implements AdviceService {
 				.body(Map.class);
 		
 		Map<?, ?> message = (Map<?, ?>) response.get("message");
-		
-		return (String) message.get("content");
+		String content = (String) message.get("content");
+		return content;
 	}
 	
 	@Override
@@ -74,14 +73,14 @@ public class AdviceServiceImpl implements AdviceService {
 		Map<String, Object> responseSchema = Map.of(
 			"type", "object",
 			"properties", Map.of(
-				"recommendations", Map.of(
+				"improvements", Map.of(
 					"type", "array",
 					"items", Map.of("type", "string"),
 					"minItems", 3,
 					"maxItems", 3
 				)
 			),
-			"required", List.of("recommendations"),
+			"required", List.of("improvements"),
 			"additionalProperties", false
 		);
 		
@@ -91,7 +90,7 @@ public class AdviceServiceImpl implements AdviceService {
 			"messages", List.of(
 				Map.of(
 					"role", "system",
-					"content", "体重と目標体重を比較し、現在の進捗を過去の記録とユーザーの情報を参考に3つの改善案を下さい。"
+					"content", "体重と目標体重を比較し、現在の進捗を過去の記録とユーザーの情報を参考に3つの改善案を返して下さい。"
 							+ "weightsは日単位の実体重、weightGoalsは期間単位の目標体重。"
 							+ "各案の内容は、重複しないで下さい。"
 							+ "各案の書式は、日本語で60文字以内の1文で返して下さい。"
@@ -114,10 +113,8 @@ public class AdviceServiceImpl implements AdviceService {
 				.body(Map.class);
 		
 		Map<?, ?> message = (Map<?, ?>) response.get("message");
-		
 		String content = (String) message.get("content");
-		JsonNode json = objectMapper.readTree(content);
-		return objectMapper.convertValue(json.get("recommendations"), new TypeReference<List<String>>() {});
+		return objectMapper.convertValue(objectMapper.readTree(content).get("improvements"), new TypeReference<List<String>>() {});
 	}
 	
 	/*

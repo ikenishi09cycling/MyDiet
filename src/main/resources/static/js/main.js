@@ -44,21 +44,25 @@ mainContainer.addEventListener('click', () => {
 });
 
 /*
+    セッションチェック
+*/
+function checkSessionStatus(status) {
+    // 表示失敗（セッションエラー）
+    if (status === 401) {
+        window.location.href = '/';
+        return false;
+    }
+    return true;
+}
+
+/*
     ホーム画面の初期表示
 */
 window.addEventListener('load', async () => {
     const response = await fetch('/weight/weightHome');
-    switch (response.status) {
-        // 表示成功
-        case 200:
-            const html = await response.text();
-            document.querySelector('#main-content').innerHTML = html;
-            break;
-        // 表示失敗（セッションエラー）
-        case 401:
-            window.location.href = '/';
-            return;
-    }
+    if (!checkSessionStatus(response.status)) return;
+    const html = await response.text();
+    document.querySelector('#main-content').innerHTML = html;
     // 初期化処理
     initDataSet();
 });
@@ -72,17 +76,9 @@ document.querySelectorAll('[data-page]').forEach((link) => {
         event.preventDefault();
         // 非同期処理
         const response = await fetch(link.href);
-        switch (response.status) {
-            // 表示成功
-            case 200:
-                const html = await response.text();
-                document.querySelector('#main-content').innerHTML = html;
-                break;
-            // 表示失敗（セッションエラー）
-            case 401:
-                window.location.href = '/';
-                return;
-        }
+        if (!checkSessionStatus(response.status)) return;
+        const html = await response.text();
+        document.querySelector('#main-content').innerHTML = html;
         // 初期化処理
         initDataSet();
     });
@@ -94,11 +90,8 @@ document.querySelectorAll('[data-page]').forEach((link) => {
 async function initDataSet() {
     // 今月
     const today = new Date();
-
-    const startDt = new Date(today.getFullYear(), today.getMonth(), 1);
-    const endDt = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-    const startDtStr = formatDate(startDt);
-    const endDtStr = formatDate(endDt);
+    const startDt = formatDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    const endDt = formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 1));
 
     const page = document.querySelector('#main-content > div');
     switch (page.id) {
@@ -107,7 +100,8 @@ async function initDataSet() {
             initWeightGoalProgress();
             initBmiDonutsChart();
             initAIAdvice();
-            initWeightLineChart(startDtStr, endDtStr);
+            clearWeightLineChart();
+            initWeightLineChart(startDt, endDt, 'month');
             break;
         case 'weightCalendarPage':
             initWeightCalendar();
@@ -139,10 +133,18 @@ function formatJaDate(date) {
 */
 let weight;
 async function initLatelyWeight() {
-    const response = await fetch('/weight/latelyWeight/get');
-    weight = await response.json();
-    document.getElementById('latelyWeight').textContent = weight.weight;
-    document.getElementById('latelyWeightDt').textContent = formatJaDate(new Date(weight.weightDt));
+    try {
+        const response = await fetch('/weight/latelyWeight/get');
+        if (!response.ok) {
+            throw new Error(`体重未入力エラー: ${response.status}`);
+        }
+        weight = await response.json();
+        document.getElementById('latelyWeight').textContent = weight.weight;
+        document.getElementById('latelyWeightDt').textContent = formatJaDate(new Date(weight.weightDt));
+    } catch (error) {
+        document.getElementById('latelyWeight').textContent = '';
+        document.getElementById('latelyWeightDt').textContent = '体重が未入力です。';
+    }
 }
 
 /*
@@ -150,10 +152,18 @@ async function initLatelyWeight() {
 */
 let weightGoal;
 async function initLatelyWeightGoal() {
-    const response = await fetch('/weight/latelyWeightGoal/get');
-    weightGoal = await response.json();
-    document.getElementById('latelyWeightGoal').textContent = weightGoal.weightGoal;
-    document.getElementById('latelyWeightGoalDt').textContent = formatJaDate(new Date(weightGoal.edDt));
+    try {
+        const response = await fetch('/weight/latelyWeightGoal/get');
+        if (!response.ok) {
+            throw new Error(`目標体重未入力エラー: ${response.status}`);
+        }
+        weightGoal = await response.json();
+        document.getElementById('latelyWeightGoal').textContent = weightGoal.weightGoal;
+        document.getElementById('latelyWeightGoalDt').textContent = formatJaDate(new Date(weightGoal.edDt));
+    } catch (error) {
+        document.getElementById('latelyWeightGoal').textContent = '';
+        document.getElementById('latelyWeightGoalDt').textContent = '目標体重が未入力です。';
+    }
 }
 
 /*
@@ -319,7 +329,6 @@ async function initAIAdvice() {
         const analysis = await analysisResponse.text();
         analysisElement.textContent = analysis;
     } catch (error) {
-        console.error(error);
         analysisElement.textContent = '取得に失敗しました。';
     }
 
@@ -339,7 +348,6 @@ async function initAIAdvice() {
             improvementElement.appendChild(listItem);
         });
     } catch (error) {
-        console.error(error);
         improvementElement.textContent = '取得に失敗しました。';
     }
 }
@@ -347,28 +355,67 @@ async function initAIAdvice() {
 /*
      体重推移用折れ線グラフ初期表示
 */
-async function initWeightLineChart(startDt, endDt) {
-    // 結果を取得する
-    const weightResponse = await fetch('/weight/weightLineChart/get?startDt=' + startDt + '&endDt=' + endDt);
+let currentDay;
+let currentView;
+let weightLineChart;
+async function initWeightLineChart(startDt, endDt, view) {
+    // 体重を取得する
+    const weightResponse = await fetch('/weight/weightLineChart/get?startDt=' + startDt + '&endDt=' + endDt + '&view=' + view);
+    if (!checkSessionStatus(weightResponse.status)) return;
     const weights = await weightResponse.json();
-    const idealWeightResponse = await fetch('/weight/idealWeightLineChart/get?startDt=' + startDt + '&endDt=' + endDt);
+
+    // 理想体重を取得する
+    const idealWeightResponse = await fetch('/weight/idealWeightLineChart/get?startDt=' + startDt + '&endDt=' + endDt + '&view=' + view);
+    if (!checkSessionStatus(idealWeightResponse.status)) return;
     const idealWeights = await idealWeightResponse.json();
 
     // 日付
     const labels = weights.map((weight) => {
-        return weight.weightDt.substring(8, 10);
+        switch (view) {
+            case 'year':
+                return weight.weightDt.substring(5, 7);
+            default:
+                return weight.weightDt.substring(8, 10);
+        }
     });
-    // 体重
+    // 体重、理想体重
     const weightData = weights.map((weight) => weight.weight);
     const idealWeightData = idealWeights.map((idealWeight) => idealWeight.idealWeight);
     // タイトル
-    const chartTitle = startDt.split('-')[0] + '年' + startDt.split('-')[1] + '月';
+    let chartTitle;
+    switch (view) {
+        case 'year':
+            chartTitle = startDt.split('-')[0] + '年';
+            break;
+        default:
+            chartTitle = startDt.split('-')[0] + '年' + startDt.split('-')[1] + '月';
+            break;
+    }
 
     const canvas = document.getElementById('weightLineChart');
     if (!canvas) return;
 
+    // 基準日
+    currentDay = startDt;
+    // 基準期間
+    currentView = view;
+
+    // 更新
+    if (weightLineChart) {
+        weightLineChart.data.labels = labels;
+        weightLineChart.data.datasets[0].data = weightData;
+        weightLineChart.data.datasets[1].data = idealWeightData;
+        weightLineChart.options.plugins.title.text = chartTitle;
+        weightLineChart.options.plugins.tooltip.callbacks.title = function (context) {
+            return view === 'year' ? context[0].label + '月' : context[0].label + '日';
+        };
+        weightLineChart.options.scales.x.title.text = view === 'year' ? '日付（月）' : '日付（日）';
+        weightLineChart.update();
+        return;
+    }
+
     const ctx = canvas.getContext('2d');
-    new Chart(ctx, {
+    weightLineChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: labels,
@@ -407,7 +454,6 @@ async function initWeightLineChart(startDt, endDt) {
                     },
                 },
             },
-
             scales: {
                 x: {
                     title: {
@@ -428,7 +474,6 @@ async function initWeightLineChart(startDt, endDt) {
                     grace: '10%',
                 },
             },
-
             elements: {
                 line: {
                     tension: 0,
@@ -436,6 +481,104 @@ async function initWeightLineChart(startDt, endDt) {
             },
         },
     });
+
+    // 先週・先月・昨年
+    document.getElementById('prevButton').addEventListener('click', () => {
+        const [year, month, day] = currentDay.split('-').map(Number);
+        let startDt, endDt;
+        switch (currentView) {
+            case 'week':
+                startDt = formatDate(new Date(year, month - 1, day - 7));
+                endDt = formatDate(new Date(year, month - 1, day));
+                break;
+            case 'month':
+                startDt = formatDate(new Date(year, month - 2, 1));
+                endDt = formatDate(new Date(year, month - 1, 1));
+                break;
+            case 'year':
+                startDt = formatDate(new Date(year - 1, 0, 1));
+                endDt = formatDate(new Date(year, 0, 1));
+                break;
+        }
+        initWeightLineChart(startDt, endDt, currentView);
+    });
+
+    // 今週・今月・今年
+    document.getElementById('todayButton').addEventListener('click', () => {
+        const today = new Date();
+        const [year, month, day] = [today.getFullYear(), today.getMonth() + 1, today.getDate()];
+        let startDt, endDt;
+        switch (currentView) {
+            case 'week':
+                startDt = formatDate(new Date(year, month - 1, day - today.getDay()));
+                endDt = formatDate(new Date(year, month - 1, day - today.getDay() + 7));
+                break;
+            case 'month':
+                startDt = formatDate(new Date(year, month - 1, 1));
+                endDt = formatDate(new Date(year, month, 1));
+                break;
+            case 'year':
+                startDt = formatDate(new Date(year, 0, 1));
+                endDt = formatDate(new Date(year + 1, 0, 1));
+                break;
+        }
+        initWeightLineChart(startDt, endDt, currentView);
+    });
+
+    // 来週・来月・来年
+    document.getElementById('nextButton').addEventListener('click', () => {
+        const [year, month, day] = currentDay.split('-').map(Number);
+        let startDt, endDt;
+        switch (currentView) {
+            case 'week':
+                startDt = formatDate(new Date(year, month - 1, day + 7));
+                endDt = formatDate(new Date(year, month - 1, day + 14));
+                break;
+            case 'month':
+                startDt = formatDate(new Date(year, month, 1));
+                endDt = formatDate(new Date(year, month + 1, 1));
+                break;
+            case 'year':
+                startDt = formatDate(new Date(year + 1, 0, 1));
+                endDt = formatDate(new Date(year + 2, 0, 1));
+                break;
+        }
+        initWeightLineChart(startDt, endDt, currentView);
+    });
+
+    // 週
+    document.getElementById('weekButton').addEventListener('click', () => {
+        const [year, month, day] = currentDay.split('-').map(Number);
+        const startDt = currentDay;
+        const endDt = formatDate(new Date(year, month - 1, day + 7));
+        initWeightLineChart(startDt, endDt, 'week');
+    });
+
+    // 月
+    document.getElementById('monthButton').addEventListener('click', () => {
+        const [year, month] = currentDay.split('-').map(Number);
+        const startDt = formatDate(new Date(year, month - 1, 1));
+        const endDt = formatDate(new Date(year, month, 1));
+        initWeightLineChart(startDt, endDt, 'month');
+    });
+
+    // 年
+    document.getElementById('yearButton').addEventListener('click', () => {
+        const year = Number(currentDay.split('-')[0]);
+        const startDt = formatDate(new Date(year, 0, 1));
+        const endDt = formatDate(new Date(year + 1, 0, 1));
+        initWeightLineChart(startDt, endDt, 'year');
+    });
+}
+
+/*
+     体重推移用折れ線グラフ初期化
+*/
+function clearWeightLineChart() {
+    if (weightLineChart) {
+        weightLineChart.destroy();
+    }
+    weightLineChart = null;
 }
 
 /*
@@ -698,7 +841,7 @@ async function getCalendarWeights(viewType, startDtStr, endDtStr) {
     年間カレンダーから月間カレンダーへ切り替える
 */
 function initChangeYearToMonth(calendar) {
-    document.querySelectorAll('[id^="fc:1:month-"]').forEach((element) => {
+    document.querySelectorAll('#weightCalendar [id^="fc:1:month-"]').forEach((element) => {
         element.addEventListener('click', async () => {
             // 選択月
             const dateStr = element.id.replace('fc:1:month-', '');
@@ -1003,7 +1146,7 @@ async function weightGoalEvent(viewType, date) {
     年間カレンダーから月間カレンダーへ切り替える
 */
 function initChangeYearToMonthByGoal(calendar) {
-    document.querySelectorAll('[id^="fc:1:month-"]').forEach((element) => {
+    document.querySelectorAll('#weightGoalCalendar [id^="fc:1:month-"]').forEach((element) => {
         element.addEventListener('click', async () => {
             // 選択月
             const dateStr = element.id.replace('fc:1:month-', '');

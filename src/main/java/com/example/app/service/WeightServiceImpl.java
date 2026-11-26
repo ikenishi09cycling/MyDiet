@@ -89,7 +89,10 @@ public class WeightServiceImpl implements WeightService {
 	 * 体重推移用折れ線グラフの体重データを取得
 	 */
 	@Override
-	public List<Weight> getWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt) {
+	public List<Weight> getWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt, String view) {
+		if (view.equals("year")) {
+			return weightMapper.getYearWeightLineChart(userId, startDt, endDt);
+		}
 		return weightMapper.getWeightLineChart(userId, startDt, endDt);
 	}
 	
@@ -97,7 +100,10 @@ public class WeightServiceImpl implements WeightService {
 	 * 体重推移用折れ線グラフの理想体重データを取得
 	 */
 	@Override
-	public List<IdealWeight> getIdealWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt) {
+	public List<IdealWeight> getIdealWeightLineChart(Integer userId, LocalDate startDt, LocalDate endDt, String view) {
+		if (view.equals("year")) {
+			return weightMapper.getYearIdealWeightLineChart(userId, startDt, endDt);
+		}
 		return weightMapper.getIdealWeightLineChart(userId, startDt, endDt);
 	}
 	

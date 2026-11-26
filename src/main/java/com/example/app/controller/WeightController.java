@@ -79,10 +79,11 @@ public class WeightController {
 	@GetMapping("weightLineChart/get")
 	public List<Weight> getWeightLineChart(
 			@RequestParam LocalDate startDt,
-			@RequestParam LocalDate endDt) {
+			@RequestParam LocalDate endDt,
+			@RequestParam String view) {
 		// セッションからユーザーIDを取得する
 		Integer userId = (Integer) session.getAttribute("userId");
-		List<Weight> weights = weightService.getWeightLineChart(userId, startDt, endDt);
+		List<Weight> weights = weightService.getWeightLineChart(userId, startDt, endDt, view);
 		return weights;
 	}
 	
@@ -93,10 +94,11 @@ public class WeightController {
 	@GetMapping("idealWeightLineChart/get")
 	public List<IdealWeight> getIdealWeightLineChart(
 			@RequestParam LocalDate startDt,
-			@RequestParam LocalDate endDt) {
+			@RequestParam LocalDate endDt,
+			@RequestParam String view) {
 		// セッションからユーザーIDを取得する
 		Integer userId = (Integer) session.getAttribute("userId");
-		List<IdealWeight> idealWeights = weightService.getIdealWeightLineChart(userId, startDt, endDt);
+		List<IdealWeight> idealWeights = weightService.getIdealWeightLineChart(userId, startDt, endDt, view);
 		return idealWeights;
 	}
 	

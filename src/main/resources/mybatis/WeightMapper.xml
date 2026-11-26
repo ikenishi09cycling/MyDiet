@@ -18,6 +18,22 @@
 		)
 	</sql>
 	
+	<sql id="monthCalendar">
+		with recursive calendar as (
+			select
+				#{startDt} as weight_dt
+			
+			union all
+			
+			select
+				weight_dt + interval 1 month
+			from
+				calendar
+			where
+				weight_dt + interval 1 month &lt; #{endDt}
+		)
+	</sql>
+	
 	<select id="getLatelyWeight" resultType="Weight">
 		select * from weight where user_id = #{userId} and current_date >= weight_dt order by weight_dt desc limit 1
 	</select>
@@ -27,7 +43,13 @@
 	</select>
 	
 	<select id="getStartWeight" resultType="IdealWeight">
+	select
+		ideal_weight
+	from
+		(
 		select
+			wg.st_dt,
+			wg.ed_dt,
 			cast(
 				case
 					when datediff(wg.st_dt, lag(wg.ed_dt) over(order by wg.st_dt)) = 1
@@ -41,7 +63,8 @@
 			weight_goal wg
 		left join
 			weight w
-			on w.weight_dt = (
+			on wg.user_id = w.user_id
+			and w.weight_dt = (
 				select
 					max(w_t.weight_dt)
 				from
@@ -52,9 +75,11 @@
 			)
 		where
 			wg.user_id = #{userId}
-			and wg.ed_dt >= current_date
+		) cwg
+	where
+		cwg.ed_dt >= current_date
 		order by
-			wg.ed_dt
+			cwg.ed_dt
 		limit 1
 	</select>
 	
@@ -70,6 +95,32 @@
 			weight
 			on weight.user_id = #{userId}
 			and weight.weight_dt = calendar.weight_dt
+		order by
+			calendar.weight_dt
+	</select>
+	
+	<select id="getYearWeightLineChart" resultType="Weight">
+		<include refid="monthCalendar"/>
+	
+		select
+			calendar.weight_dt,
+			month_weight.weight
+		from
+			calendar
+		left join (
+			select
+				cast(date_format(weight.weight_dt, '%Y-%m-01') as date) as weight_dt,
+				avg(weight.weight) as weight
+			from
+				weight
+			where
+				weight.user_id = #{userId}
+				and weight.weight_dt >= #{startDt}
+				and weight.weight_dt &lt; #{endDt}
+			group by
+				cast(date_format(weight.weight_dt, '%Y-%m-01') as date)
+		) month_weight
+			on month_weight.weight_dt = calendar.weight_dt
 		order by
 			calendar.weight_dt
 	</select>
@@ -108,7 +159,8 @@
 					weight_goal wg
 				left join
 					weight w
-					on w.weight_dt = (
+					on wg.user_id = w.user_id
+					and w.weight_dt = (
 						select
 							max(w_t.weight_dt)
 						from
@@ -157,6 +209,116 @@
 			from
 				ideal_weight
 			) as iw
+			on c.weight_dt = iw.weight_dt
+		order by c.weight_dt
+	</select>
+	
+	<select id="getYearIdealWeightLineChart" resultType="IdealWeight">
+		<include refid="monthCalendar"/>,
+		ideal_weight as (
+			select
+				cast(concat(date_format(cwg.st_dt, '%Y-%m-'), '01') as date) as st_dt,
+				cast(concat(date_format(cwg.ed_dt, '%Y-%m-'), '01') as date) as ed_dt,
+				cwg.weight_goal,
+				case
+					when cwg.ed_dt = (select indefinite_date from v_weight_goal_config) then cwg.weight_goal
+					else cwg.ideal_weight
+				end as ideal_weight,
+				case
+					when cwg.ed_dt = (select indefinite_date from v_weight_goal_config) then 0
+					else coalesce((cwg.ideal_weight - cwg.weight_goal) / nullif(period_diff(date_format(cwg.ed_dt, '%Y%m'), date_format(cwg.st_dt, '%Y%m')), 0), 0)
+				end as down_ideal_weight
+			from
+				(
+				select
+					wg.st_dt,
+					wg.ed_dt,
+					wg.weight_goal,
+					cast(
+						case
+							when period_diff(date_format(wg.ed_dt, '%Y%m'), date_format(lag(wg.ed_dt) over(order by wg.ed_dt), '%Y%m')) = 1
+								then lag(wg.weight_goal) over(order by wg.ed_dt)
+							when w.weight is not null
+								then w.weight
+							else wg.weight_goal
+						end as decimal(10, 6)
+					) as ideal_weight
+				from
+					weight_goal wg
+				inner join
+					(
+					select
+						user_id,
+						max(ed_dt) as ed_dt
+					from
+						weight_goal
+					where
+						user_id = #{userId}
+					group by user_id, year(ed_dt), month(ed_dt)
+					) wg_t
+					on wg.user_id = wg_t.user_id
+					and wg.ed_dt = wg_t.ed_dt
+				left join
+					weight w
+					on wg.user_id = w.user_id
+					and w.weight_dt = (
+						select
+							max(w_t.weight_dt)
+						from
+							weight w_t
+						where
+							wg.user_id = w_t.user_id
+							and w_t.weight_dt between date_sub(wg.st_dt, interval 1 month) and wg.st_dt
+					)
+				) cwg
+			where
+				#{endDt} &gt; cwg.st_dt and cwg.ed_dt &gt;= #{startDt}
+		
+			union all
+		
+			select
+				st_dt + interval 1 month,
+				ed_dt,
+				weight_goal,
+				case
+					when ed_dt = cast(concat(date_format((select indefinite_date from v_weight_goal_config), '%Y-%m-'), '01') as date) then weight_goal
+					else ideal_weight - down_ideal_weight
+				end,
+				down_ideal_weight
+			from
+				ideal_weight
+			where
+				st_dt &lt;
+					case
+						when ed_dt = cast(concat(date_format((select indefinite_date from v_weight_goal_config), '%Y-%m-'), '01') as date) then #{endDt}
+						else ed_dt
+					end
+		)
+		
+		select
+			c.weight_dt,
+			iw.ideal_weight
+		from
+			calendar c
+		left join
+			(
+			select
+				weight_dt,
+				ideal_weight
+			from
+				(
+				select
+					st_dt as weight_dt,
+					ideal_weight,
+					row_number() over(
+						partition by st_dt order by case when st_dt = ed_dt then 0 else 1 end
+					) as rn
+				from
+					ideal_weight
+				) iw_t
+			where
+				rn = 1
+			) iw
 			on c.weight_dt = iw.weight_dt
 		order by c.weight_dt
 	</select>

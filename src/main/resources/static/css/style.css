@@ -407,6 +407,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
+    overflow-y: auto;
 }
 
 /* ホーム */
@@ -541,6 +542,9 @@ body {
     font-size: clamp(1rem, 1vw, 1.1rem);
 }
 
+/*
+    AIアドバイス初期表示
+*/
 .home-advice-box {
     width: 95%;
     height: 100%;
@@ -585,10 +589,25 @@ body {
 
 /* 体重推移用折れ線グラフ初期表示 */
 .home-bottom-box {
+    position: relative;
     height: 90%;
     padding: 1%;
     border-radius: 10px;
     box-shadow: var(--main-box-shadow);
+}
+
+.btn-period-toolbar {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    z-index: 1;
+}
+
+.btn-view-toolbar {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1;
 }
 
 /* 体重入力カレンダー */
